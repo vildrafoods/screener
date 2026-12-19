@@ -1,14 +1,24 @@
 name: daily-screen
 on:
   schedule:
-    - cron: "30 12 * * 1-5"
+    - cron: "30 12 * * 1-5"   # 18:00 IST, Monday to Friday
   workflow_dispatch:
+    inputs:
+      replay_days:
+        description: "Re-run this many past trading days (0 = none)"
+        default: "30"
+      replay_from:
+        description: "Optional start date, YYYY-MM-DD (overrides the number of days)"
+        default: ""
+      replay_to:
+        description: "Optional end date, YYYY-MM-DD"
+        default: ""
 permissions:
   contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,6 +27,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python engine/run.py
+        env:
+          REPLAY_DAYS: ${{ github.event.inputs.replay_days }}
+          REPLAY_FROM: ${{ github.event.inputs.replay_from }}
+          REPLAY_TO: ${{ github.event.inputs.replay_to }}
       - name: Save results
         run: |
           git config user.name "screener-bot"
