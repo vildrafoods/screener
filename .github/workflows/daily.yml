@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       replay_days:
-        description: "Re-run this many past trading days (0 = none)"
-        default: "30"
+        description: "Re-run this many past trading days (0 = none, 250 = about a year)"
+        default: "250"
       replay_from:
         description: "Optional start date, YYYY-MM-DD (overrides the number of days)"
         default: ""
