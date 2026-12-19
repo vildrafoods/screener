@@ -26,18 +26,31 @@ It also works in any laptop browser.
 
 ## What happens every evening (18:00 IST, Monday to Friday)
 
-1. Downloads about 3 years of daily prices for every Nifty 500 stock (Yahoo Finance via yfinance).
+1. Downloads about 3 years (5 years when re-running past days) of daily prices for every Nifty 500 stock (Yahoo Finance via yfinance).
 2. Scores the previous predictions: did each reach its target or stop? It tags likely causes of misses
    (gap through the stop, market moved against, low volume, no follow-through).
 3. Re-weights the 11 indicators from how well each predicted trade outcomes on past data (slowly, 10% per day,
    and only on a training period), so one noisy day cannot rewrite the system.
 4. Backtests every setup, including trading costs, and converts each score into a historical chance of
    reaching the target before the stop. The last 120 trading days are held back as an unseen test period.
-5. Picks stocks that meet: risk-reward 1:2 or better, chance of at least 40% (45% when the market is weak),
-   and positive expected return after costs. If fewer than 5 qualify, you see fewer.
+5. Builds each trade from your target: the target is your chosen upside (for example +3%), and the stop is set so the
+   reward is at least twice the risk (tighter when the stock's normal daily swings allow it). Picks must show a real edge over the
+   break-even chance, a positive expected return after costs, and a profit in the recent unseen test period. If fewer than 5 qualify,
+   you see fewer. Near misses can be shown with the "Show near misses" box, and an empty screen explains where stocks dropped out.
 6. Monthly picks must also pass a fundamentals check (ROE, debt, earnings and revenue growth, P/E).
 7. Attaches recent news headlines and flags risk words such as probe, downgrade or results.
 8. Logs the picks and saves everything for the app.
+
+## Looking back at past days
+
+- Use the date box and the arrows at the top of the Day, Week and Month tabs. Every saved day shows what happened after each pick
+  (target reached, stopped out, or closed at the end of the holding period). The Track record tab adds up the results.
+- Past days are re-run using only the data available on each day, so nothing from the future leaks in.
+  Monthly picks on past days use technical signals only, because past fundamentals are not available.
+- To create more days: Actions > daily-screen > Run workflow. Fill in "Re-run this many past trading days"
+  (for example 60), or give a start and end date (YYYY-MM-DD). Up to 120 days per run, about 3 years back at most.
+  A 30-day re-run takes roughly 30 to 60 minutes. Every normal evening run also saves that day automatically.
+- Weekends and market holidays have nothing saved.
 
 ## Settings
 

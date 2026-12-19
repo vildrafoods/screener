@@ -52,6 +52,11 @@ th{color:var(--mute);font-weight:500}
 .pos{color:var(--up)}.neg{color:var(--dn)}
 .news{font-size:13px;margin:4px 0}.news .f{color:var(--warn);background:var(--warnbg);padding:0 5px;border-radius:4px;margin-right:4px}
 .empty{padding:28px 0;color:var(--mute)}
+.nav{border:1px solid var(--rule);border-radius:8px;padding:6px 12px;font-size:16px}
+.out{margin:6px 0;font-size:14px;font-weight:600}
+.near{border-left:4px solid var(--warn);padding-left:10px}
+.why{color:var(--warn);font-size:13px;margin:2px 0 6px}
+.funnel{font-size:13px;color:var(--mute);margin-top:8px}
 .bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;min-width:60px}.bar i{display:block;height:100%;background:var(--acc)}
 h2{font-size:16px;margin:24px 0 6px}
 .set{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0;font-size:14px}
@@ -69,7 +74,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
 const pc=(x,d=0)=>(x*100).toFixed(d)+"%";
-let D=null,BT={},LV={stats:{},recent:[]},S={tab:"d1",side:"buy",up:{},min:1,cap:1000000,risk:1};
+let D=null,V=null,BT={},LV={stats:{},recent:[]},IDX={dates:[],summary:{},perday:{}},S={tab:"d1",side:"buy",up:{},min:1,cap:1000000,risk:1,date:null,typed:"",msg:"",near:false};
 try{const s=JSON.parse(localStorage.getItem("scr")||"{}");S.cap=s.cap||S.cap;S.risk=s.risk||S.risk;S.min=s.min||1}catch(e){}
 const save=()=>{try{localStorage.setItem("scr",JSON.stringify({cap:S.cap,risk:S.risk,min:S.min}))}catch(e){}};
 
@@ -79,8 +84,32 @@ async function load(){
     BT=await (await fetch("data/backtest.json",{cache:"no-cache"})).json().catch(()=>({}));
     LV=await (await fetch("data/live.json",{cache:"no-cache"})).json().catch(()=>LV);
   }catch(e){D=null}
+  try{IDX=await (await fetch("data/history/index.json",{cache:"no-cache"})).json()}catch(e){}
+  V=D;
   if(D&&D.asof){S.cap=S.cap||D.settings.capital;for(const h in D.horizons)S.up[h]=S.up[h]||String(D.horizons[h].default)}
   drawTabs();render();
+}
+async function setDate(ds){
+  S.msg="";S.typed="";
+  if(!ds||ds===D.asof){S.date=null;V=D;render();return}
+  if(IDX.dates.includes(ds)){
+    try{V=await (await fetch(`data/history/${ds}.json`,{cache:"no-cache"})).json();S.date=ds}catch(e){S.msg="Could not load "+ds+"."}
+  }else{
+    S.typed=ds;const wd=new Date(ds+"T00:00:00").getDay();
+    S.msg=(wd===0||wd===6)?"The market is closed on weekends. Choose a weekday.":"No saved results for "+ds+". Saved days run from "+(IDX.dates[0]||D.asof)+" to "+D.asof+". Days outside this range, or market holidays, have nothing saved. To create more days, run the workflow with replay dates (see the README).";
+  }
+  render();
+}
+function step(dir){
+  const cur=S.date||D.asof,ds=IDX.dates.slice().sort();
+  const t=dir<0?ds.filter(x=>x<cur).pop():ds.find(x=>x>cur);
+  if(t)setDate(t);
+}
+function datebar(){
+  const cur=S.date||D.asof,mn=IDX.dates[0]||D.asof;
+  return `<div class="ctrl"><button class="nav" id="prev" aria-label="Previous saved day">‹</button><input type="date" id="dt" value="${S.typed||cur}" min="${mn}" max="${D.asof}" aria-label="Date"><button class="nav" id="next" aria-label="Next saved day">›</button>${S.date?'<button class="nav" id="today">Latest</button>':""}</div>`
+   +(S.msg?`<div class="banner weak">${esc(S.msg)}</div>`:"")
+   +(S.date?`<div class="banner">Saved results for ${S.date}. Each pick shows what happened afterwards.${V.mode==="replay"?" This day was re-run on past data using only information available then.":""}${V.mode==="replay"&&S.tab==="m1"?" Monthly picks for past days use technical signals only, because past fundamentals are not available.":""}</div>`:"");
 }
 function drawTabs(){
   const t=[["d1","Day"],["w1","Week"],["m1","Month"],["rec","Track record"]];
@@ -96,17 +125,22 @@ function render(){
 }
 function picks(){
   const h=D.horizons[S.tab],up=S.up[S.tab],side=S.tab==="m1"?"buy":S.side;
-  const list=((D.picks[S.tab]||{})[up]||{})[side]||[];
-  const shown=list.filter(p=>p.stars>=S.min);
-  const r=D.regime;
-  let o=`<div class="banner ${r.state}">${esc(r.note)}</div>`;
+  const L=((V.picks[S.tab]||{})[up]||{}),list=L[side]||[],near=L["near_"+side]||[];
+  const shown=list.filter(p=>p.stars>=S.min),r=V.regime;
+  let o=datebar()+`<div class="banner ${r.state}">${esc(r.note)}</div>`;
   o+=`<div class="ctrl">`;
   if(S.tab!=="m1")o+=`<div class="seg" id="side"><button aria-pressed="${side==="buy"}" data-v="buy">Buy</button><button aria-pressed="${side==="short"}" data-v="short">Short</button></div>`;
   o+=`<div class="seg" id="ups">${h.upsides.map(u=>`<button aria-pressed="${String(u)===up}" data-v="${u}">+${u}%</button>`).join("")}</div>`;
-  o+=`<label class="lbl">Min stars <select id="min">${[1,2,3,4,5].map(n=>`<option ${n===S.min?"selected":""}>${n}</option>`).join("")}</select></label></div>`;
-  o+=`<div class="lbl">${h.label} horizon (${h.days} trading day${h.days>1?"s":""}) · target rise +${up}% or better${side==="short"?" · short ideas apply only to stocks with futures, same-day or futures trades":""}${S.tab==="m1"?" · fundamentals checked first":""}</div>`;
-  if(!shown.length)o+=`<div class="empty">${list.length?"No picks at this star level. Lower the minimum stars.":"No stock met the rules today. That is a valid result: the screener only shows setups with a risk-reward of 1:2 or better and a positive expected return after costs."}</div>`;
-  return o+shown.map(card).join("");
+  o+=`<label class="lbl">Min stars <select id="min">${[1,2,3,4,5].map(n=>`<option ${n===S.min?"selected":""}>${n}</option>`).join("")}</select></label>`;
+  o+=`<label class="lbl"><input type="checkbox" id="near" ${S.near?"checked":""}> Show near misses</label></div>`;
+  o+=`<div class="lbl">${h.label} horizon (${h.days} trading day${h.days>1?"s":""}) · target +${up}%${side==="short"?" · short ideas apply only to stocks with futures":""}${S.tab==="m1"?" · fundamentals checked first":""}</div>`;
+  if(!shown.length){
+    const g=((((V.diag||{})[S.tab]||{})[up]||{})[side])||null;
+    o+=`<div class="empty">${list.length?"No picks at this star level. Lower the minimum stars.":"No stock met the rules."}${g?`<div class="funnel">Checked ${g.scored} stocks: ${g.bull} bullish, ${g.top} in the top half of scores, ${g.edge} with enough edge over the break-even chance, ${g.ev} also with enough expected return, ${g.oos} also profitable in the recent unseen test period, ${g.final} final picks.${S.tab==="m1"&&g.oos>g.final?" Some were dropped by the fundamentals check.":""}</div>`:""}</div>`;
+  }
+  o+=shown.map(card).join("");
+  if(S.near&&near.length)o+=`<h2>Near misses</h2><div class="lbl">These did not meet the rules. They are shown for study only.</div>`+near.map(card).join("");
+  return o;
 }
 function card(p){
   const buy=p.side===1,risk=Math.abs(p.entry-p.stop),pr=p.rr;
@@ -116,15 +150,18 @@ function card(p){
   const lad=buy?`<i class="l-dn" style="width:${dn}%"></i><i class="l-up" style="width:${upw}%"></i>`:`<i class="l-up" style="width:${upw}%"></i><i class="l-dn" style="width:${dn}%"></i>`;
   const cols=buy?[["Stop loss",p.stop],["Entry",p.entry],["Target",p.target]]:[["Target",p.target],["Entry",p.entry],["Stop loss",p.stop]];
   const bt=p.bt||{};
-  return `<div class="pick"><div class="top"><span class="sym">${esc(p.sym)}</span><span class="stars" aria-label="${p.stars} of 5 stars">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span></div>
+  const o=p.out,f=x=>(x>=0?"+":"")+x.toFixed(2)+"R",tg=o&&o.tags&&o.tags.length?" · "+esc(o.tags.join(", ")):"";
+  const ob=!o?"":o.status==="hit"?`<div class="out pos">Target reached on ${o.closed} · ${f(o.R)}</div>`:o.status==="stop"?`<div class="out neg">Stop loss hit on ${o.closed} · ${f(o.R)}${tg}</div>`:o.status==="expired"?`<div class="out ${o.R>=0?"pos":"neg"}">Closed on ${o.closed} after ${o.held} days at ${o.exit.toFixed(2)} · ${f(o.R)}${tg}</div>`:`<div class="out lbl">Outcome pending</div>`;
+  return `<div class="pick${p.ok===false?" near":""}"><div class="top"><span class="sym">${esc(p.sym)}</span><span class="stars" aria-label="${p.stars} of 5 stars">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span></div>
   <div class="sub">${esc(p.name)}${p.sector?" · "+esc(p.sector):""}</div>
+  ${p.ok===false?`<div class="why">Did not qualify: ${esc(p.why)}</div>`:""}${ob}
   <div class="ladder" aria-hidden="true">${lad}</div>
   <div class="prices">${cols.map(c=>`<div>${c[0]}<b>${c[1].toFixed(2)}</b></div>`).join("")}</div>
   <div class="facts"><div><span>Risk : reward</span> <b>1 : ${pr.toFixed(1)}</b></div><div><span>Chance of reaching target</span> <b>${pc(p.p)}</b></div>
   <div><span>Expected by</span> <b>~${esc(p.by)}</b> (${p.days} trading day${p.days>1?"s":""})</div></div>
   <div class="facts"><div><span>Quantity</span> <b>${qty}</b></div><div><span>Capital</span> <b>${inr(qty*p.entry)}</b> (${pc(qty*p.entry/S.cap)})</div><div><span>Loss if stopped</span> <b>${inr(qty*risk)}</b></div></div>
   ${capped?`<div class="lbl">Quantity is limited by your total capital.</div>`:""}
-  <details><summary>Why this pick</summary>
+  <details><summary>Why this ${p.ok===false?"stock":"pick"}</summary>
   <table><tr><th>Indicator</th><th>Signal</th><th>Weight</th><th>Contribution</th></tr>
   ${p.ind.filter(i=>i.w>0).map(i=>`<tr><td>${LBL[i.n]||i.n}</td><td>${i.s.toFixed(2)}</td><td>${pc(i.w,1)}</td><td class="${i.c>=0?"pos":"neg"}">${i.c>=0?"+":""}${i.c.toFixed(3)}</td></tr>`).join("")}</table>
   <div class="lbl">Backtest of similar setups: ${bt.n_test||0} cases in the recent test period, ${pc(bt.p_test||0)} reached the target (${pc(bt.p_train||0)} in the earlier period). Average result per trade in the test period: ${(bt.R_test||0).toFixed(2)}R after costs.</div>
@@ -132,9 +169,21 @@ function card(p){
   <div class="news">${(p.news||[]).length?(p.news||[]).map(n=>`<div>${n.flag?'<span class="f">check</span>':""}${esc(n.t)} <span class="lbl">${esc(n.d)}</span></div>`).join(""):'<span class="lbl">No recent headlines found.</span>'}</div>
   </details></div>`;
 }
+function saved(){
+  const s=IDX.summary||{},rows=[];
+  for(const h in D.horizons)for(const nm of ["buy","short"]){
+    const a=((s[h]||{})[String(D.horizons[h].default)]||{})[nm];
+    if(a&&a.n)rows.push(`<tr><td>${D.horizons[h].label} ${nm}</td><td>${a.n}</td><td>${a.closed}</td><td>${a.closed?pc(a.hit/a.closed):"–"}</td><td class="${a.R>=0?"pos":"neg"}">${a.closed?(a.R/a.closed).toFixed(2):"–"}</td></tr>`);
+  }
+  const n=IDX.dates.length;
+  let o=`<h2>Saved days: how the picks turned out</h2>`;
+  o+=n?`<div class="lbl">${n} saved day${n>1?"s":""}, ${IDX.dates[0]} to ${IDX.dates[n-1]}, at the default targets. Past days were re-run using only data available on each day.</div>`:"";
+  o+=rows.length?`<table><tr><th>Setup</th><th>Picks</th><th>Closed</th><th>Hit rate</th><th>Avg R</th></tr>${rows.join("")}</table><div class="lbl">Closed means the target, stop or holding period has finished. If few picks were made, the numbers say little.</div>`:`<div class="empty">No picks were made on the saved days at the default targets. Open a day with the date picker on the Day, Week or Month tab to see why.</div>`;
+  return o;
+}
 function record(){
   const st=LV.stats||{},keys=Object.keys(st);
-  let o=`<h2>Live results of past predictions</h2>`;
+  let o=saved()+`<h2>Live results of past predictions</h2>`;
   o+=keys.length?`<table><tr><th>Setup</th><th>Closed</th><th>Hit rate</th><th>Predicted</th><th>Avg R</th></tr>${keys.map(k=>{const[a,b]=k.split("_"),x=st[k];return `<tr><td>${D.horizons[a].label} ${b}</td><td>${x.n}</td><td>${pc(x.hit)}</td><td>${pc(x.pred)}</td><td class="${x.R>=0?"pos":"neg"}">${x.R.toFixed(2)}</td></tr>`}).join("")}</table><div class="lbl">Hit rate is the share of picks that reached their target before the stop. Avg R is the average result in units of the amount risked, after costs. Compare “Hit rate” with “Predicted”: if it is far lower, trust the picks less.</div>`:`<div class="empty">Predictions are saved every evening and scored as their holding period ends. Results will appear here after the first few days.</div>`;
   const rc=(LV.recent||[]).slice(0,40);
   if(rc.length)o+=`<h2>Recent predictions</h2><table><tr><th>Stock</th><th>Type</th><th>Status</th><th>R</th></tr>${rc.map(p=>`<tr><td>${esc(p.sym)} <span class="lbl">${esc(p.date)}</span></td><td>${D.horizons[p.hz].label} ${p.side===1?"buy":"short"}</td><td>${p.status}${p.tags?` <span class="lbl">${esc(p.tags.join(", "))}</span>`:""}</td><td class="${(p.R||0)>=0?"pos":"neg"}">${p.R!=null?p.R.toFixed(2):""}</td></tr>`).join("")}</table>`;
@@ -144,7 +193,9 @@ function record(){
   return o;
 }
 function bind(){
-  const s=$("#side"),u=$("#ups"),m=$("#min"),c=$("#cap"),r=$("#risk");
+  const s=$("#side"),u=$("#ups"),m=$("#min"),c=$("#cap"),r=$("#risk"),dt=$("#dt"),nr=$("#near");
+  if(dt){dt.onchange=()=>setDate(dt.value);$("#prev").onclick=()=>step(-1);$("#next").onclick=()=>step(1);const t=$("#today");if(t)t.onclick=()=>setDate(null)}
+  if(nr)nr.onchange=()=>{S.near=nr.checked;render()};
   if(s)s.onclick=e=>{if(e.target.dataset.v){S.side=e.target.dataset.v;render()}};
   if(u)u.onclick=e=>{if(e.target.dataset.v){S.up[S.tab]=e.target.dataset.v;render()}};
   if(m)m.onchange=()=>{S.min=+m.value;save();render()};
