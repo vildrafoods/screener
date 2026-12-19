@@ -472,7 +472,7 @@ def learn(P, pD, w, blend):
     ic = (Xc * Rc[:, None]).sum(0) / (np.sqrt((Xc ** 2).sum(0)) * np.sqrt((Rc ** 2).sum()) + 1e-12)
     ic = dict(zip(FEATS, ic.tolist()))
     new = norm({f: max(ic[f], 0) + .01 for f in FEATS})
-    return norm({f: (1 - blend) * w[f] + blend * new[f] for f in FEATS}), ic
+    return norm({f: (1 - blend) * w.get(f, 0.03) + blend * new[f] for f in FEATS}), ic
 
 
 def calib(P, nm, k, s, pD, sedges=None):
@@ -935,7 +935,7 @@ def main():
                                names, sect, False)
             if res:
                 past.setdefault(D, {})[hz] = res
-        w0 = norm(W["cur"].get(hz) or PRIOR[hz])
+        w0 = norm({f: (W["cur"].get(hz) or {}).get(f, PRIOR[hz][f]) for f in FEATS})   # old weight files may lack new indicators
         res = analyze_date(P, F, hz, len(ref) - 1, asof, w0, CFG["weight_blend"], reg, hair.get(hz, 1.0), names, sect, True)
         if res:
             live[hz] = res
