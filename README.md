@@ -26,42 +26,55 @@ It also works in any laptop browser.
 
 ## What happens every evening (18:00 IST, Monday to Friday)
 
-1. Downloads about 3 years (5 years when re-running past days) of daily prices for every Nifty 500 stock (Yahoo Finance via yfinance).
-2. Scores the previous predictions: did each reach its target or stop? It tags likely causes of misses
-   (gap through the stop, market moved against, low volume, no follow-through).
-3. Re-weights the 11 indicators from how well each predicted trade outcomes on past data (slowly, 10% per day,
-   and only on a training period), so one noisy day cannot rewrite the system.
-4. Backtests every setup, including trading costs, and converts each score into a historical chance of
-   reaching the target before the stop. The last 120 trading days are held back as an unseen test period.
-5. Builds each trade from your target: the target is your chosen upside (for example +3%), and the stop is set so the
-   reward is at least twice the risk (tighter when the stock's normal daily swings allow it). Picks must show a real edge over the
-   break-even chance, a positive expected return after costs, and a profit in the recent unseen test period. If fewer than 5 qualify,
-   you see fewer. Near misses can be shown with the "Show near misses" box, and an empty screen explains where stocks dropped out.
-6. Monthly picks must also pass a fundamentals check (ROE, debt, earnings and revenue growth, P/E).
-7. Attaches recent news headlines and flags risk words such as probe, downgrade or results.
-8. Logs the picks and saves everything for the app.
+1. Downloads about 3 years of daily prices for every Nifty 500 stock (5 years when re-running past days).
+2. Reads the chart on the horizon's own timeframe: daily chart for 1-day picks, weekly chart for 1-week picks, monthly chart
+   for 1-month picks. Swing highs and lows give support and resistance, and Fibonacci retracement and extension levels of the latest
+   swing leg are added. Nearby levels are merged.
+3. Builds each trade from those levels. Stop: just beyond the nearest support (buy) or resistance (sell). Targets: the next chart levels
+   that give a reward of at least twice the risk (up to three targets per stock). Entry: a break of the signal candle on the daily chart
+   (buy above its high, sell below its low) within a few days, with candlestick patterns (hammer, engulfing, morning star and others) as
+   part of the score.
+4. Backtests every setup on all stocks and days, including costs. The last 120 trading days are held back as an unseen test period.
+   Each stock is scored, and the chance of reaching each target is read from similar past setups.
+5. One list per horizon, buy and sell together, in three groups. **Qualified**: at least one target shows an edge over the break-even
+   chance, a positive expected return after costs, and enough similar past cases. **Best available**: if fewer than two stocks qualify on
+   a side, the best-ranked remaining ones are listed so you always have at least two buy ideas and two sell ideas (low stars mean weak
+   confidence). **Just missed**: the next candidates, for study. Each stock appears once, with all its targets and the largest upside it
+   qualifies for. The "Reaches at least" buttons filter by that upside.
+   **Indices**: Nifty 50, Nifty Bank and Sensex are analysed on every horizon with a smaller reward target (1:1.5 instead of 1:2). They
+   are shown in their own section. Trade them through index futures or an index ETF. Their probabilities come from the stock model.
+6. Monthly buy picks must also pass a fundamentals check (ROE, debt, earnings and revenue growth, P/E). Stocks with a daily traded
+   value below about ₹2 crore are skipped.
+7. Re-weights the 14 indicators slowly (10% per day, training period only), scores previous predictions (hit, stop, or no entry),
+   tags likely causes of misses, and attaches news headlines.
+8. Saves the day so you can look back at it.
 
-## Looking back at past days
+## Backtest and looking back at past days
 
-- Use the date box and the arrows at the top of the Day, Week and Month tabs. Every saved day shows what happened after each pick
-  (target reached, stopped out, or closed at the end of the holding period). The Track record tab adds up the results.
-- Past days are re-run using only the data available on each day, so nothing from the future leaks in.
-  Monthly picks on past days use technical signals only, because past fundamentals are not available.
-- To create more days: Actions > daily-screen > Run workflow. Fill in "Re-run this many past trading days"
-  (for example 60), or give a start and end date (YYYY-MM-DD). Up to 120 days per run, about 3 years back at most.
-  A 30-day re-run takes roughly 30 to 60 minutes. Every normal evening run also saves that day automatically.
+- The **Results** tab shows how the listed picks turned out over all saved days: share that touched the target first, share that touched
+  the stop first, share that touched neither (closed at the end of the holding period), average and total return per trade after costs,
+  and the profit or loss if you risked a fixed amount per trade. Choose Picks, Qualified only, Just missed or Indices.
+- A trade starts only if the entry level is touched on the next trading day. Then the first of stop, target or the closing price on the
+  last holding day decides the result. If one day touches both stop and target, the stop is counted first.
+- Use the date box and arrows at the top of the Day, Week and Month tabs to open any saved day. Each pick shows whether the entry was
+  touched, and what happened next.
+- Past days are re-run using only the data available on each day, so nothing from the future leaks in. Monthly picks on past days use
+  technical signals only, because past fundamentals are not available.
+- To create the past year: Actions > daily-screen > Run workflow. The first box is already 250 (about one year of trading days). Or
+  give a start and end date (YYYY-MM-DD). Up to 260 days per run, about 3 years back at most. A one-year run can take one to two hours.
+  Every normal evening run also saves that day automatically.
 - Weekends and market holidays have nothing saved.
 
 ## Settings
 
-`config/settings.json` (edit on GitHub with the pencil icon): upside target choices, holding days, stop distance
-(ATR multiple), minimum risk-reward, trading cost, max picks. In the app, **Track record > Settings** sets capital
+`config/settings.json` (edit on GitHub with the pencil icon): holding days, entry window, chart settings, minimum risk-reward,
+required edge, trading cost, liquidity filter, how many picks to list. In the app, **Track record > Settings** sets capital
 (default ₹10 lakh) and max loss per trade (default 1%), which size each position.
 
 ## Good to know
 
-- Entry is the last close. The backtest assumes entry at the next open, so skip a trade that opens far from the entry.
-- Short ideas appear only for stocks with futures, for 1-day and 1-week horizons.
+- Entry is a trigger, not the last close. The backtest assumes you enter only if the trigger is hit, and that if a day's range touches both the stop and the target, the stop came first.
+- Sell ideas appear only for stocks with futures, and only for the 1-day and 1-week horizons.
 - The live track record needs a few weeks of history before it means much. Until then rely on the backtest, with caution.
 - Free data can have gaps. If too little data downloads, the run stops without overwriting your results.
 - If GitHub pauses the schedule after a long quiet period, press **Run workflow** again.

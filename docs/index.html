@@ -61,32 +61,42 @@ th{color:var(--mute);font-weight:500}
 h2{font-size:16px;margin:24px 0 6px}
 .set{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0;font-size:14px}
 footer{color:var(--mute);font-size:12px;padding:20px 16px;max-width:720px;margin:0 auto}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;margin-left:8px;vertical-align:middle}
+.b-buy{background:var(--up);color:#fff}.b-sell{background:var(--dn);color:#fff}
+.tag{font-size:12px;font-weight:600;margin-left:6px}.tag.q{color:var(--up)}.tag.n{color:var(--warn)}
+details.pick{padding:0}details.pick>summary{list-style:none;color:var(--ink);padding:14px 0;cursor:pointer}
+details.pick>summary::-webkit-details-marker{display:none}
+.row2{font-size:14px;margin-top:4px}.row3{font-size:13px;color:var(--mute);margin-top:2px}
+.body{padding:0 0 14px}
+.sec{font-size:13px;font-weight:700;color:var(--mute);margin:18px 0 0;text-transform:uppercase;letter-spacing:.04em}
+.ok{color:var(--up)}.no{color:var(--mute)}
 </style>
 </head>
 <body>
 <header><h1>Nifty 500 Screener</h1><span class="asof" id="asof"></span></header>
 <nav class="tabs" role="tablist" id="tabs"></nav>
 <main id="main"></main>
-<footer>A research aid, not investment advice. Probabilities are estimates from past price data and can be wrong. Prices are from the last close, so check the live price before acting and skip a trade if it opens far from the entry.</footer>
+<footer>A research aid, not investment advice. Probabilities are estimates from past price data and can be wrong. Levels come from the last close, so check the live price and skip a trade whose entry is not triggered or that opens far past its levels.</footer>
 <script>
-const LBL={rsi_mom:"RSI momentum",rsi_rev:"RSI oversold bounce",macd:"MACD",trend:"Moving-average trend",ma200_dist:"Above 200-day average",bb_rev:"Bollinger bounce",bb_break:"Bollinger breakout",breakout:"20-day breakout",vol_surge:"Volume surge",roc10:"10-day momentum",near_high:"Near 52-week high"};
+const LBL={rsi_mom:"RSI momentum",rsi_rev:"RSI oversold bounce",macd:"MACD",trend:"Moving-average trend",ma200_dist:"Above 200-day average",bb_rev:"Bollinger bounce",bb_break:"Bollinger breakout",breakout:"20-day breakout",vol_surge:"Volume surge",roc10:"10-day momentum",near_high:"Near 52-week high",candle:"Candlestick pattern",rs:"Strength vs Nifty",room:"Room to next level"};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
 const pc=(x,d=0)=>(x*100).toFixed(d)+"%";
-let D=null,V=null,BT={},LV={stats:{},recent:[]},IDX={dates:[],summary:{},perday:{}},S={tab:"d1",side:"buy",up:{},min:1,cap:1000000,risk:1,date:null,typed:"",msg:"",near:false};
+const f2=x=>Number(x).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+let D=null,V=null,BT={},LV={stats:{},recent:[]},IDX={dates:[],summary:{},perday:{}},
+S={tab:"d1",grp:"all",dir:"all",rg:"p",up:{},min:1,cap:1000000,risk:1,date:null,typed:"",msg:""};
 try{const s=JSON.parse(localStorage.getItem("scr")||"{}");S.cap=s.cap||S.cap;S.risk=s.risk||S.risk;S.min=s.min||1}catch(e){}
 const save=()=>{try{localStorage.setItem("scr",JSON.stringify({cap:S.cap,risk:S.risk,min:S.min}))}catch(e){}};
 
 async function load(){
   try{
     D=await (await fetch("data/latest.json",{cache:"no-cache"})).json();
-    BT=await (await fetch("data/backtest.json",{cache:"no-cache"})).json().catch(()=>({}));
+    BT=D.bt||{};
     LV=await (await fetch("data/live.json",{cache:"no-cache"})).json().catch(()=>LV);
   }catch(e){D=null}
   try{IDX=await (await fetch("data/history/index.json",{cache:"no-cache"})).json()}catch(e){}
   V=D;
-  if(D&&D.asof){S.cap=S.cap||D.settings.capital;for(const h in D.horizons)S.up[h]=S.up[h]||String(D.horizons[h].default)}
   drawTabs();render();
 }
 async function setDate(ds){
@@ -96,7 +106,7 @@ async function setDate(ds){
     try{V=await (await fetch(`data/history/${ds}.json`,{cache:"no-cache"})).json();S.date=ds}catch(e){S.msg="Could not load "+ds+"."}
   }else{
     S.typed=ds;const wd=new Date(ds+"T00:00:00").getDay();
-    S.msg=(wd===0||wd===6)?"The market is closed on weekends. Choose a weekday.":"No saved results for "+ds+". Saved days run from "+(IDX.dates[0]||D.asof)+" to "+D.asof+". Days outside this range, or market holidays, have nothing saved. To create more days, run the workflow with replay dates (see the README).";
+    S.msg=(wd===0||wd===6)?"The market is closed on weekends. Choose a weekday.":"No saved results for "+ds+". Saved days run from "+(IDX.dates[0]||D.asof)+" to "+D.asof+". Days outside this range, and market holidays, have nothing saved. To create more days, run the workflow with replay dates (see the README).";
   }
   render();
 }
@@ -112,9 +122,9 @@ function datebar(){
    +(S.date?`<div class="banner">Saved results for ${S.date}. Each pick shows what happened afterwards.${V.mode==="replay"?" This day was re-run on past data using only information available then.":""}${V.mode==="replay"&&S.tab==="m1"?" Monthly picks for past days use technical signals only, because past fundamentals are not available.":""}</div>`:"");
 }
 function drawTabs(){
-  const t=[["d1","Day"],["w1","Week"],["m1","Month"],["rec","Track record"]];
+  const t=[["d1","Day"],["w1","Week"],["m1","Month"],["rec","Results"]];
   $("#tabs").innerHTML=t.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-k="${k}">${n}</button>`).join("");
-  $("#tabs").onclick=e=>{const k=e.target.dataset.k;if(k){S.tab=k;if(k==="m1")S.side="buy";drawTabs();render();scrollTo(0,0)}};
+  $("#tabs").onclick=e=>{const k=e.target.dataset.k;if(k){S.tab=k;drawTabs();render();scrollTo(0,0)}};
 }
 function render(){
   const m=$("#main");
@@ -123,82 +133,117 @@ function render(){
   m.innerHTML=S.tab==="rec"?record():picks();
   bind();
 }
+const okPct=p=>Math.max(0,...p.targets.filter(t=>t.ok).map(t=>t.pct));
+const anyPct=p=>Math.max(0,...p.targets.map(t=>t.pct));
+const TL={A:"Qualified",B:"Best available",C:"Just missed",I:"Index"};
 function picks(){
-  const h=D.horizons[S.tab],up=S.up[S.tab],side=S.tab==="m1"?"buy":S.side;
-  const L=((V.picks[S.tab]||{})[up]||{}),list=L[side]||[],near=L["near_"+side]||[];
-  const shown=list.filter(p=>p.stars>=S.min),r=V.regime;
-  let o=datebar()+`<div class="banner ${r.state}">${esc(r.note)}</div>`;
-  o+=`<div class="ctrl">`;
-  if(S.tab!=="m1")o+=`<div class="seg" id="side"><button aria-pressed="${side==="buy"}" data-v="buy">Buy</button><button aria-pressed="${side==="short"}" data-v="short">Short</button></div>`;
-  o+=`<div class="seg" id="ups">${h.upsides.map(u=>`<button aria-pressed="${String(u)===up}" data-v="${u}">+${u}%</button>`).join("")}</div>`;
-  o+=`<label class="lbl">Min stars <select id="min">${[1,2,3,4,5].map(n=>`<option ${n===S.min?"selected":""}>${n}</option>`).join("")}</select></label>`;
-  o+=`<label class="lbl"><input type="checkbox" id="near" ${S.near?"checked":""}> Show near misses</label></div>`;
-  o+=`<div class="lbl">${h.label} horizon (${h.days} trading day${h.days>1?"s":""}) · target +${up}%${side==="short"?" · short ideas apply only to stocks with futures":""}${S.tab==="m1"?" · fundamentals checked first":""}</div>`;
-  if(!shown.length){
-    const g=((((V.diag||{})[S.tab]||{})[up]||{})[side])||null;
-    o+=`<div class="empty">${list.length?"No picks at this star level. Lower the minimum stars.":"No stock met the rules."}${g?`<div class="funnel">Checked ${g.scored} stocks: ${g.bull} bullish, ${g.top} in the top half of scores, ${g.edge} with enough edge over the break-even chance, ${g.ev} also with enough expected return, ${g.oos} also profitable in the recent unseen test period, ${g.final} final picks.${S.tab==="m1"&&g.oos>g.final?" Some were dropped by the fundamentals check.":""}</div>`:""}</div>`;
+  const hz=S.tab,h=D.horizons[hz],ths=h.thresholds,u=S.up[hz]||0;
+  const all=(V.picks[hz]||[]);
+  const IX=all.filter(p=>p.index),ST=all.filter(p=>!p.index);
+  let L=ST.filter(p=>p.stars>=S.min||p.tier!=="A");
+  if(S.grp==="p")L=L.filter(p=>p.tier==="A"||p.tier==="B");if(S.grp==="n")L=L.filter(p=>p.tier==="C");
+  if(S.dir==="buy")L=L.filter(p=>p.side===1);if(S.dir==="sell")L=L.filter(p=>p.side===-1);
+  if(u)L=L.filter(p=>(p.ok?okPct(p):anyPct(p))>=u);
+  const ord={A:0,B:1,C:2};L.sort((a,b)=>(ord[a.tier]-ord[b.tier])||(b.ev-a.ev));
+  const r=V.regime,g=(V.diag||{})[hz]||{};
+  let o=datebar()+`<div class="banner ${r.state}">${esc(r.note)}</div><div class="ctrl">`;
+  o+=`<div class="seg" id="grp">${[["all","All"],["p","Picks"],["n","Just missed"]].map(([v,n])=>`<button aria-pressed="${S.grp===v}" data-v="${v}">${n}</button>`).join("")}</div>`;
+  o+=`<div class="seg" id="dir">${[["all","Buy + sell"],["buy","Buy"],["sell","Sell"]].map(([v,n])=>`<button aria-pressed="${S.dir===v}" data-v="${v}">${n}</button>`).join("")}</div></div>`;
+  o+=`<div class="ctrl"><span class="lbl">Reaches at least</span><div class="seg" id="ups"><button aria-pressed="${!u}" data-v="0">Any</button>${ths.map(t=>`<button aria-pressed="${u===t}" data-v="${t}">+${t}%</button>`).join("")}</div><label class="lbl">Min stars <select id="min">${[1,2,3,4,5].map(n=>`<option ${n===S.min?"selected":""}>${n}</option>`).join("")}</select></label></div>`;
+  o+=`<div class="lbl">${h.label} horizon · chart levels read on the ${hz==="d1"?"daily":hz==="w1"?"weekly":"monthly"} chart · entry must be touched on the next trading day · sell ideas only for stocks and indices with futures</div>`;
+  if(S.grp!=="n"){
+    o+=`<div class="sec">Indices (${IX.length})</div>`;
+    o+=IX.length?IX.map(p=>card(p,hz)).join(""):`<div class="empty" style="padding:8px 0">No clear chart setup today.</div>`;
+    if((g.idx_missing||[]).length&&IX.length)o+=`<div class="lbl">No clear chart setup today for: ${g.idx_missing.map(k=>({NIFTY50:"Nifty 50",NIFTYBANK:"Nifty Bank",SENSEX:"Sensex"}[k]||k)).join(", ")}.</div>`;
+    o+=`<div class="lbl">Indices cannot be bought directly. Use index futures or an index ETF. Their targets use a lower reward-to-risk (1:1.5) and their probabilities are borrowed from the stock model, so treat them as indicative.</div>`;
   }
-  o+=shown.map(card).join("");
-  if(S.near&&near.length)o+=`<h2>Near misses</h2><div class="lbl">These did not meet the rules. They are shown for study only.</div>`+near.map(card).join("");
+  if(!L.length){
+    o+=`<div class="empty">No stocks with these filters.${["long","short"].map(k=>g[k]?`<div class="funnel">${k==="long"?"Buy":"Sell"}: checked ${g[k].scored} stocks, ${g[k].bull} with a bullish score, ${g[k].top} in the upper range, ${g[k].setup} with a chart setup (stop and a target giving 1:2 or better), ${g[k].qualified} qualified.</div>`:"").join("")}</div>`;
+    return o;
+  }
+  let last="";
+  for(const p of L){if(p.tier!==last){const n=L.filter(x=>x.tier===p.tier).length;o+=`<div class="sec">${TL[p.tier]} (${n})</div>`+(p.tier==="B"?`<div class="lbl">The model’s edge is weaker here. These are the best of the rest so that each side has at least two ideas. Check the chance and stars before acting.</div>`:"");last=p.tier}o+=card(p,hz)}
   return o;
 }
-function card(p){
-  const buy=p.side===1,risk=Math.abs(p.entry-p.stop),pr=p.rr;
-  let qty=Math.floor(S.cap*S.risk/100/risk),capped=false;
-  if(qty*p.entry>S.cap){qty=Math.floor(S.cap/p.entry);capped=true}
-  const dn=100/(1+pr),upw=100-dn;
+function card(p,hz){
+  const buy=p.side===1,h=D.horizons[hz],risk=Math.abs(p.trig-p.stop);
+  let qty=Math.floor(S.cap*S.risk/100/risk);if(qty*p.trig>S.cap)qty=Math.floor(S.cap/p.trig);
+  const T=p.targets,b=T[p.best-1],pr=b.rr,dn=100/(1+pr),upw=100-dn;
   const lad=buy?`<i class="l-dn" style="width:${dn}%"></i><i class="l-up" style="width:${upw}%"></i>`:`<i class="l-up" style="width:${upw}%"></i><i class="l-dn" style="width:${dn}%"></i>`;
-  const cols=buy?[["Stop loss",p.stop],["Entry",p.entry],["Target",p.target]]:[["Target",p.target],["Entry",p.entry],["Stop loss",p.stop]];
-  const bt=p.bt||{};
-  const o=p.out,f=x=>(x>=0?"+":"")+x.toFixed(2)+"R",tg=o&&o.tags&&o.tags.length?" · "+esc(o.tags.join(", ")):"";
-  const ob=!o?"":o.status==="hit"?`<div class="out pos">Target reached on ${o.closed} · ${f(o.R)}</div>`:o.status==="stop"?`<div class="out neg">Stop loss hit on ${o.closed} · ${f(o.R)}${tg}</div>`:o.status==="expired"?`<div class="out ${o.R>=0?"pos":"neg"}">Closed on ${o.closed} after ${o.held} days at ${o.exit.toFixed(2)} · ${f(o.R)}${tg}</div>`:`<div class="out lbl">Outcome pending</div>`;
-  return `<div class="pick${p.ok===false?" near":""}"><div class="top"><span class="sym">${esc(p.sym)}</span><span class="stars" aria-label="${p.stars} of 5 stars">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span></div>
-  <div class="sub">${esc(p.name)}${p.sector?" · "+esc(p.sector):""}</div>
-  ${p.ok===false?`<div class="why">Did not qualify: ${esc(p.why)}</div>`:""}${ob}
-  <div class="ladder" aria-hidden="true">${lad}</div>
-  <div class="prices">${cols.map(c=>`<div>${c[0]}<b>${c[1].toFixed(2)}</b></div>`).join("")}</div>
-  <div class="facts"><div><span>Risk : reward</span> <b>1 : ${pr.toFixed(1)}</b></div><div><span>Chance of reaching target</span> <b>${pc(p.p)}</b></div>
-  <div><span>Expected by</span> <b>~${esc(p.by)}</b> (${p.days} trading day${p.days>1?"s":""})</div></div>
-  <div class="facts"><div><span>Quantity</span> <b>${qty}</b></div><div><span>Capital</span> <b>${inr(qty*p.entry)}</b> (${pc(qty*p.entry/S.cap)})</div><div><span>Loss if stopped</span> <b>${inr(qty*risk)}</b></div></div>
-  ${capped?`<div class="lbl">Quantity is limited by your total capital.</div>`:""}
-  <details><summary>Why this ${p.ok===false?"stock":"pick"}</summary>
-  <table><tr><th>Indicator</th><th>Signal</th><th>Weight</th><th>Contribution</th></tr>
-  ${p.ind.filter(i=>i.w>0).map(i=>`<tr><td>${LBL[i.n]||i.n}</td><td>${i.s.toFixed(2)}</td><td>${pc(i.w,1)}</td><td class="${i.c>=0?"pos":"neg"}">${i.c>=0?"+":""}${i.c.toFixed(3)}</td></tr>`).join("")}</table>
-  <div class="lbl">Backtest of similar setups: ${bt.n_test||0} cases in the recent test period, ${pc(bt.p_test||0)} reached the target (${pc(bt.p_train||0)} in the earlier period). Average result per trade in the test period: ${(bt.R_test||0).toFixed(2)}R after costs.</div>
-  ${p.fund?`<div class="lbl" style="margin-top:8px">Fundamentals: ROE ${p.fund.roe!=null?pc(p.fund.roe):"n/a"} · debt/equity ${p.fund.de!=null?p.fund.de.toFixed(0)+"%":"n/a"} · earnings growth ${p.fund.eg!=null?pc(p.fund.eg):"n/a"} · revenue growth ${p.fund.rg!=null?pc(p.fund.rg):"n/a"} · P/E ${p.fund.pe!=null?p.fund.pe.toFixed(1):"n/a"}</div>`:""}
-  <div class="news">${(p.news||[]).length?(p.news||[]).map(n=>`<div>${n.flag?'<span class="f">check</span>':""}${esc(n.t)} <span class="lbl">${esc(n.d)}</span></div>`).join(""):'<span class="lbl">No recent headlines found.</span>'}</div>
-  </details></div>`;
+  const cols=buy?[["Stop loss",p.stop],["Buy above",p.trig],["Target",b.price]]:[["Target",b.price],["Sell below",p.trig],["Stop loss",p.stop]];
+  const reach=okPct(p),qa=h.thresholds.filter(t=>t<=reach);
+  const o=p.out,f=x=>(x>=0?"+":"")+x.toFixed(2)+"R",rp=x=>(x>=0?"+":"")+x.toFixed(2)+"%",tg=o&&o.tags&&o.tags.length?" · "+esc(o.tags.join(", ")):"";
+  const en=o&&o.entered_on?`<div class="out lbl">Entry touched on ${o.entered_on} at ${f2(o.entry_actual)}.</div>`:"";
+  const ob=!o?"":o.status==="no_entry"?`<div class="out lbl">Entry level was not touched on the next trading day, so no trade${tg}</div>`:o.status==="open"?`${en}<div class="out lbl">Outcome pending</div>`:en+(o.status==="hit"?`<div class="out pos">Target reached first on ${o.closed} · ${rp(o.ret)} (${f(o.R)})</div>`:o.status==="stop"?`<div class="out neg">Stop loss touched first on ${o.closed} · ${rp(o.ret)} (${f(o.R)})${tg}</div>`:`<div class="out ${o.ret>=0?"pos":"neg"}">Neither touched. Exit at the close on ${o.closed} at ${f2(o.exit)} · ${rp(o.ret)} (${f(o.R)})${tg}</div>`);
+  const bt=p.bt||{},idx=p.index;
+  const tag=idx?`<span class="tag ${p.ok?"q":"n"}">Index${p.ok?"":" · weak edge"}</span>`:`<span class="tag ${p.tier==="A"?"q":"n"}">${TL[p.tier]}</span>`;
+  const row3=p.tier==="A"||(idx&&p.ok)?`Qualifies up to ${buy?"+":"−"}${reach.toFixed(1)}%${qa.length?" · passes the "+qa.map(t=>"≥"+t+"%").join(", ")+" levels":""}`:`${p.tier==="B"?"Lower confidence":idx?"Weak edge":"Did not qualify"}: ${esc(p.why)}`;
+  return `<details class="pick${p.tier==="A"||p.ok?"":" near"}"><summary>
+   <div class="top"><span><span class="sym">${esc(p.name&&idx?p.name:p.sym)}</span><span class="badge ${buy?"b-buy":"b-sell"}">${buy?"BUY":"SELL"}</span>${tag}</span><span class="stars" aria-label="${p.stars} of 5 stars">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span></div>
+   <div class="sub" style="margin:2px 0 0">${idx?"Index":esc(p.name)}${p.sector&&!idx?" · "+esc(p.sector):""}</div>
+   <div class="row2">${buy?"Buy above":"Sell below"} <b>${f2(p.trig)}</b> · stop <b>${f2(p.stop)}</b> · target <b>${f2(b.price)}</b> (${buy?"+":"−"}${b.pct.toFixed(1)}%)</div>
+   <div class="row3">${row3}</div>
+   </summary><div class="body">${ob}
+   <div class="ladder" aria-hidden="true">${lad}</div>
+   <div class="prices">${cols.map(c=>`<div>${c[0]}<b>${f2(c[1])}</b></div>`).join("")}</div>
+   <div class="facts"><div><span>Risk : reward</span> <b>1 : ${pr.toFixed(1)}</b></div><div><span>Chance of reaching target</span> <b>${pc(p.p)}</b></div><div><span>Expected by</span> <b>~${esc(p.by)}</b></div><div><span>Entry triggers</span> <b>${pc(p.ptrig)}</b> of the time</div></div>
+   ${idx?"":`<div class="facts"><div><span>Quantity</span> <b>${qty}</b></div><div><span>Capital</span> <b>${inr(qty*p.trig)}</b> (${pc(qty*p.trig/S.cap)})</div><div><span>Loss if stopped</span> <b>${inr(qty*risk)}</b></div></div>`}
+   <div class="lbl">${buy?"Buy":"Sell"} only if the price trades ${buy?"above":"below"} ${f2(p.trig)} (the signal candle’s ${buy?"high":"low"}) on the next trading day. If it does not, skip the trade.${p.candle?" Candle signal: "+esc(p.candle)+".":""}</div>
+   <div class="sec">Targets from chart levels</div>
+   <table><tr><th>Level</th><th>Move</th><th>R:R</th><th>Chance</th><th></th></tr>${T.map(t=>`<tr><td>${f2(t.price)} <span class="lbl">${esc(t.src)}</span></td><td>${buy?"+":"−"}${t.pct.toFixed(1)}%</td><td>1:${t.rr.toFixed(1)}</td><td>${pc(t.p)}</td><td class="${t.ok?"ok":"no"}">${t.ok?"✓":"–"}</td></tr>`).join("")}</table>
+   <div class="lbl">Stop sits just beyond: ${esc(p.stop_src)}</div>
+   <div class="sec">Why this ${idx?"index":"stock"}</div>
+   <table><tr><th>Indicator</th><th>Signal</th><th>Weight</th><th>Contribution</th></tr>${p.ind.filter(i=>i.w>0).map(i=>`<tr><td>${LBL[i.n]||i.n}</td><td>${i.s.toFixed(2)}</td><td>${pc(i.w,1)}</td><td class="${i.c>=0?"pos":"neg"}">${i.c>=0?"+":""}${i.c.toFixed(3)}</td></tr>`).join("")}</table>
+   <div class="lbl">Backtest of similar setups: ${bt.n_test||0} cases in the recent test period, ${pc(bt.p_test||0)} reached the target (${pc(bt.p_train||0)} earlier). Average result per trade in the test period: ${(bt.R_test||0).toFixed(2)}R after costs.</div>
+   ${p.fund?`<div class="lbl" style="margin-top:8px">Fundamentals: ROE ${p.fund.roe!=null?pc(p.fund.roe):"n/a"} · debt/equity ${p.fund.de!=null?p.fund.de.toFixed(0)+"%":"n/a"} · earnings growth ${p.fund.eg!=null?pc(p.fund.eg):"n/a"} · revenue growth ${p.fund.rg!=null?pc(p.fund.rg):"n/a"} · P/E ${p.fund.pe!=null?p.fund.pe.toFixed(1):"n/a"}</div>`:""}
+   <div class="news">${(p.news||[]).length?p.news.map(n=>`<div>${n.flag?'<span class="f">check</span>':""}${esc(n.t)} <span class="lbl">${esc(n.d)}</span></div>`).join(""):""}</div>
+   </div></details>`;
+}
+const GR={p:["A","B"],a:["A"],n:["C"],i:["I"]};
+function agg(hz,nm,gs){
+  const o={n:0,no_entry:0,closed:0,hit:0,stop:0,exp:0,open:0,R:0,ret:0};
+  for(const g of gs){const a=(((IDX.summary||{})[hz]||{})[nm]||{})[g];if(a)for(const k in o)o[k]+=a[k]||0}
+  return o;
 }
 function saved(){
-  const s=IDX.summary||{},rows=[];
-  for(const h in D.horizons)for(const nm of ["buy","short"]){
-    const a=((s[h]||{})[String(D.horizons[h].default)]||{})[nm];
-    if(a&&a.n)rows.push(`<tr><td>${D.horizons[h].label} ${nm}</td><td>${a.n}</td><td>${a.closed}</td><td>${a.closed?pc(a.hit/a.closed):"–"}</td><td class="${a.R>=0?"pos":"neg"}">${a.closed?(a.R/a.closed).toFixed(2):"–"}</td></tr>`);
+  const n=IDX.dates.length,gs=GR[S.rg],risk=S.cap*S.risk/100;
+  let o=`<h2>Backtest: how the picks turned out</h2>`;
+  if(!n)return o+`<div class="empty">No saved days yet. Run the workflow with 250 replay days to fill this in for the past year.</div>`;
+  o+=`<div class="lbl">${n} saved day${n>1?"s":""}, ${IDX.dates[0]} to ${IDX.dates[n-1]}. Each past day was re-run using only data available that day. A trade starts only if the entry level is touched on the next trading day. It then ends at whichever comes first: the stop, the target, or the close on the last day of the holding period. If one day touches both stop and target, the stop is counted first.</div>`;
+  o+=`<div class="ctrl"><div class="seg" id="rg">${[["p","Picks"],["a","Qualified only"],["n","Just missed"],["i","Indices"]].map(([v,t])=>`<button aria-pressed="${S.rg===v}" data-v="${v}">${t}</button>`).join("")}</div></div>`;
+  const rows=[],tot={n:0,no_entry:0,closed:0,hit:0,stop:0,exp:0,open:0,R:0,ret:0};
+  for(const h in D.horizons)for(const nm of ["buy","sell"]){
+    const a=agg(h,nm,gs);if(!a.n)continue;for(const k in tot)tot[k]+=a[k];
+    rows.push(row(`${D.horizons[h].label} ${nm}`,a,risk));
   }
-  const n=IDX.dates.length;
-  let o=`<h2>Saved days: how the picks turned out</h2>`;
-  o+=n?`<div class="lbl">${n} saved day${n>1?"s":""}, ${IDX.dates[0]} to ${IDX.dates[n-1]}, at the default targets. Past days were re-run using only data available on each day.</div>`:"";
-  o+=rows.length?`<table><tr><th>Setup</th><th>Picks</th><th>Closed</th><th>Hit rate</th><th>Avg R</th></tr>${rows.join("")}</table><div class="lbl">Closed means the target, stop or holding period has finished. If few picks were made, the numbers say little.</div>`:`<div class="empty">No picks were made on the saved days at the default targets. Open a day with the date picker on the Day, Week or Month tab to see why.</div>`;
+  rows.push(row("All",tot,risk,true));
+  o+=tot.n?`<table><tr><th>Setup</th><th>Trades</th><th>Target</th><th>Stop</th><th>Neither</th><th>Avg return</th><th>Total return</th><th>P&amp;L</th></tr>${rows.join("")}</table>
+  <div class="lbl">Trades = entry was touched and the trade finished. “Target” and “Stop” are the share that touched that level first. “Neither” is the share that touched neither, closed at the end of the holding period. Returns are per trade as a percentage of the entry price, after costs. P&amp;L assumes ${inr(risk)} risked on each trade (your capital and loss limit in Settings). Not entered: ${tot.no_entry} of ${tot.n} picks. Still open: ${tot.open}.</div>`:`<div class="empty">No picks in this group yet.</div>`;
   return o;
+}
+function row(lbl,a,risk,b){
+  const c=a.closed,p=x=>c?pc(x/c):"–",t=b?"<b>":"",e=b?"</b>":"";
+  return `<tr><td>${t}${lbl}${e}</td><td>${c}</td><td>${p(a.hit)}</td><td>${p(a.stop)}</td><td>${p(a.exp)}</td><td class="${a.ret>=0?"pos":"neg"}">${c?(a.ret/c).toFixed(2)+"%":"–"}</td><td class="${a.ret>=0?"pos":"neg"}">${c?a.ret.toFixed(1)+"%":"–"}</td><td class="${a.R>=0?"pos":"neg"}">${c?inr(a.R*risk):"–"}</td></tr>`;
 }
 function record(){
   const st=LV.stats||{},keys=Object.keys(st);
   let o=saved()+`<h2>Live results of past predictions</h2>`;
-  o+=keys.length?`<table><tr><th>Setup</th><th>Closed</th><th>Hit rate</th><th>Predicted</th><th>Avg R</th></tr>${keys.map(k=>{const[a,b]=k.split("_"),x=st[k];return `<tr><td>${D.horizons[a].label} ${b}</td><td>${x.n}</td><td>${pc(x.hit)}</td><td>${pc(x.pred)}</td><td class="${x.R>=0?"pos":"neg"}">${x.R.toFixed(2)}</td></tr>`}).join("")}</table><div class="lbl">Hit rate is the share of picks that reached their target before the stop. Avg R is the average result in units of the amount risked, after costs. Compare “Hit rate” with “Predicted”: if it is far lower, trust the picks less.</div>`:`<div class="empty">Predictions are saved every evening and scored as their holding period ends. Results will appear here after the first few days.</div>`;
-  const rc=(LV.recent||[]).slice(0,40);
-  if(rc.length)o+=`<h2>Recent predictions</h2><table><tr><th>Stock</th><th>Type</th><th>Status</th><th>R</th></tr>${rc.map(p=>`<tr><td>${esc(p.sym)} <span class="lbl">${esc(p.date)}</span></td><td>${D.horizons[p.hz].label} ${p.side===1?"buy":"short"}</td><td>${p.status}${p.tags?` <span class="lbl">${esc(p.tags.join(", "))}</span>`:""}</td><td class="${(p.R||0)>=0?"pos":"neg"}">${p.R!=null?p.R.toFixed(2):""}</td></tr>`).join("")}</table>`;
-  o+=`<h2>Backtest of each setup</h2><table><tr><th>Setup</th><th>Test hit rate</th><th>Earlier</th><th>All days</th><th>Avg R (test)</th></tr>${Object.keys(D.horizons).flatMap(h=>["buy","short"].map(s=>{const x=((BT[h]||{})[String(D.horizons[h].default)]||{})[s];return x?`<tr><td>${D.horizons[h].label} ${s}</td><td>${pc(x.hit_test,1)}</td><td>${pc(x.hit_train,1)}</td><td>${pc(x.base_hit_test,1)}</td><td class="${x.R_test>=0?"pos":"neg"}">${x.R_test.toFixed(2)}</td></tr>`:""})).join("")}</table><div class="lbl">Uses the screener’s top-scoring 30% of days at the default target, including costs. “All days” is the hit rate with no filtering. A real edge shows as a test hit rate clearly above “All days”.</div>`;
+  o+=keys.length?`<table><tr><th>Setup</th><th>Closed</th><th>No entry</th><th>Hit rate</th><th>Predicted</th><th>Avg R</th></tr>${keys.map(k=>{const[a,b]=k.split("_"),x=st[k];return `<tr><td>${D.horizons[a].label} ${b}</td><td>${x.n}</td><td>${x.no_entry}</td><td>${pc(x.hit)}</td><td>${pc(x.pred)}</td><td class="${x.R>=0?"pos":"neg"}">${x.R.toFixed(2)}</td></tr>`}).join("")}</table><div class="lbl">Predictions are saved every evening and scored when their holding period ends. Compare “Hit rate” with “Predicted”: if it is far lower, trust the picks less.</div>`:`<div class="empty">Results will appear here after the first few days.</div>`;
+  const rc=(LV.recent||[]).slice(0,30);
+  if(rc.length)o+=`<h2>Recent predictions</h2><table><tr><th>Stock</th><th>Type</th><th>Status</th><th>R</th></tr>${rc.map(p=>`<tr><td>${esc(p.sym)} <span class="lbl">${esc(p.date)}</span></td><td>${D.horizons[p.hz].label} ${p.side===1?"buy":"sell"}</td><td>${p.status}${p.tags?` <span class="lbl">${esc(p.tags.join(", "))}</span>`:""}</td><td class="${(p.R||0)>=0?"pos":"neg"}">${p.R!=null?p.R.toFixed(2):""}</td></tr>`).join("")}</table>`;
+  o+=`<h2>Model backtest on all days</h2><table><tr><th>Setup</th><th>Target</th><th>Stop</th><th>Neither</th><th>Avg return</th></tr>${Object.keys(D.horizons).flatMap(h=>["long","short"].map(s=>{const x=(BT[h]||{})[s];return x?`<tr><td>${D.horizons[h].label} ${s==="long"?"buy":"sell"}</td><td>${pc(x.hit_test,1)}</td><td>${pc(x.stop_test||0,1)}</td><td>${pc(x.none_test||0,1)}</td><td class="${(x.ret_test||0)>=0?"pos":"neg"}">${((x.ret_test||0)*100).toFixed(2)}%</td></tr>`:""})).join("")}</table><div class="lbl">Every day in the unseen 120-day test period, for the top-scoring 30% of stocks with a chart setup, using the nearest chart target. It differs from the table above, which covers only the stocks that were actually listed.</div>`;
   o+=`<h2>Indicator weights today</h2>`+Object.keys(D.weights).map(h=>`<div class="lbl" style="margin-top:8px">${D.horizons[h].label}</div><table>${Object.entries(D.weights[h]).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>`<tr><td>${LBL[k]||k}</td><td style="width:45%"><div class="bar"><i style="width:${Math.min(100,v*400)}%"></i></div></td><td>${pc(v,1)}</td></tr>`).join("")}</table>`).join("");
-  o+=`<h2>Settings</h2><div class="set"><label for="cap">Capital (₹)</label><input id="cap" type="number" inputmode="numeric" value="${S.cap}"><label for="risk">Max loss per trade (%)</label><input id="risk" type="number" step="0.1" inputmode="decimal" value="${S.risk}"></div><div class="lbl">Quantities on the pick screens use these. Trading cost, minimum risk-reward and holding periods are set in config/settings.json in your repository.</div>`;
+  o+=`<h2>Settings</h2><div class="set"><label for="cap">Capital (₹)</label><input id="cap" type="number" inputmode="numeric" value="${S.cap}"><label for="risk">Max loss per trade (%)</label><input id="risk" type="number" step="0.1" inputmode="decimal" value="${S.risk}"></div><div class="lbl">Quantities on the pick screens use these. Trading cost, minimum risk-reward and chart settings are in config/settings.json in your repository.</div>`;
   return o;
 }
 function bind(){
-  const s=$("#side"),u=$("#ups"),m=$("#min"),c=$("#cap"),r=$("#risk"),dt=$("#dt"),nr=$("#near");
-  if(dt){dt.onchange=()=>setDate(dt.value);$("#prev").onclick=()=>step(-1);$("#next").onclick=()=>step(1);const t=$("#today");if(t)t.onclick=()=>setDate(null)}
-  if(nr)nr.onchange=()=>{S.near=nr.checked;render()};
-  if(s)s.onclick=e=>{if(e.target.dataset.v){S.side=e.target.dataset.v;render()}};
-  if(u)u.onclick=e=>{if(e.target.dataset.v){S.up[S.tab]=e.target.dataset.v;render()}};
+  const rg=$("#rg"),g=$("#grp"),dr=$("#dir"),u=$("#ups"),m=$("#min"),c=$("#cap"),r=$("#risk"),dt=$("#dt");
+  if(rg)rg.onclick=e=>{if(e.target.dataset.v){S.rg=e.target.dataset.v;render()}};
+  if(g)g.onclick=e=>{if(e.target.dataset.v){S.grp=e.target.dataset.v;render()}};
+  if(dr)dr.onclick=e=>{if(e.target.dataset.v){S.dir=e.target.dataset.v;render()}};
+  if(u)u.onclick=e=>{if(e.target.dataset.v!==undefined){S.up[S.tab]=+e.target.dataset.v;render()}};
   if(m)m.onchange=()=>{S.min=+m.value;save();render()};
+  if(dt){dt.onchange=()=>setDate(dt.value);$("#prev").onclick=()=>step(-1);$("#next").onclick=()=>step(1);const t=$("#today");if(t)t.onclick=()=>setDate(null)}
   if(c)c.onchange=()=>{S.cap=Math.max(1000,+c.value||S.cap);save()};
   if(r)r.onchange=()=>{S.risk=Math.min(5,Math.max(.1,+r.value||S.risk));save()};
 }

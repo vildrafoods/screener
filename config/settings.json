@@ -1,49 +1,72 @@
 {
-  "horizons": {
-    "d1": {
-      "label": "1 day",
-      "days": 1,
-      "upsides": [
-        0.5,
-        1,
-        1.5,
-        2
-      ],
-      "default_upside": 1,
-      "atr_mult": 1.0
-    },
-    "w1": {
-      "label": "1 week",
-      "days": 5,
-      "upsides": [
-        2,
-        3,
-        5,
-        7
-      ],
-      "default_upside": 3,
-      "atr_mult": 1.5
-    },
-    "m1": {
-      "label": "1 month",
-      "days": 21,
-      "upsides": [
-        5,
-        8,
-        12,
-        15
-      ],
-      "default_upside": 8,
-      "atr_mult": 2.0
-    }
+ "horizons": {
+  "d1": {
+   "label": "1 day",
+   "days": 1,
+   "entry_days": 1,
+   "tf": "D",
+   "pivot_k": 3,
+   "lookback": 120,
+   "thresholds": [
+    0.5,
+    1,
+    1.5,
+    2
+   ],
+   "min_stop_atr": 0.3,
+   "stop_pad_atr": 0.15,
+   "max_target_atr": 3.0
   },
-  "min_rr": 2.0,
-  "cost_pct": 0.1,
-  "capital": 1000000,
-  "risk_pct": 1.0,
-  "max_picks": 5,
-  "test_days": 120,
-  "weight_blend": 0.1,
-  "min_edge": 0.03,
-  "min_ev": 0.05
+  "w1": {
+   "label": "1 week",
+   "days": 5,
+   "entry_days": 1,
+   "tf": "W",
+   "pivot_k": 2,
+   "lookback": 104,
+   "thresholds": [
+    2,
+    3,
+    5,
+    7
+   ],
+   "max_target_atr": 3.0,
+   "min_stop_atr": 0.25,
+   "stop_pad_atr": 0.1
+  },
+  "m1": {
+   "label": "1 month",
+   "days": 21,
+   "entry_days": 1,
+   "tf": "M",
+   "pivot_k": 1,
+   "lookback": 36,
+   "thresholds": [
+    5,
+    8,
+    12,
+    15
+   ],
+   "max_target_atr": 3.0,
+   "min_stop_atr": 0.2,
+   "stop_pad_atr": 0.1
+  }
+ },
+ "min_rr": 2.0,
+ "min_edge": 0.01,
+ "min_ev": 0.02,
+ "cost_pct": 0.1,
+ "capital": 1000000,
+ "risk_pct": 1.0,
+ "max_qualified": 15,
+ "max_near": 10,
+ "test_days": 120,
+ "weight_blend": 0.1,
+ "min_turnover_cr": 2.0,
+ "min_stop_atr": 0.5,
+ "max_stop_atr": 4.0,
+ "stop_pad_atr": 0.25,
+ "max_target_atr": 4.0,
+ "min_picks": 2,
+ "index_min_rr": 1.5
 }
