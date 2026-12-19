@@ -1,0 +1,15 @@
+{
+  "horizons": {
+    "d1": {"label": "1 day",   "days": 1,  "upsides": [0.5, 1, 1.5, 2], "default_upside": 1, "atr_mult": 1.0},
+    "w1": {"label": "1 week",  "days": 5,  "upsides": [2, 3, 5, 7],    "default_upside": 3, "atr_mult": 1.5},
+    "m1": {"label": "1 month", "days": 21, "upsides": [5, 8, 12, 15],  "default_upside": 8, "atr_mult": 2.0}
+  },
+  "min_rr": 2.0,
+  "min_prob": 0.40,
+  "cost_pct": 0.1,
+  "capital": 1000000,
+  "risk_pct": 1.0,
+  "max_picks": 5,
+  "test_days": 120,
+  "weight_blend": 0.10
+}

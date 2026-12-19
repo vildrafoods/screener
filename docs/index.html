@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nifty 500 Screener</title>
+<meta name="claude:search" content="A personal stock screener dashboard for the Nifty 500. It lists daily buy and short ideas for 1-day, 1-week and 1-month horizons with entry, stop loss, target, probability, star rating and position size, plus a track record of past predictions. Installable on a phone home screen.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1519">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f2f4f3;--panel:#fff;--ink:#15232b;--mute:#5d6f78;--rule:#cbd3d1;--up:#1c7c54;--dn:#b3372f;--acc:#2b3f8f;--acc-ink:#fff;--warn:#8a5a00;--warnbg:#fbefd3}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1519;--panel:#152127;--ink:#e6ecea;--mute:#8fa2aa;--rule:#26363e;--up:#3fc994;--dn:#f0766d;--acc:#7f98f0;--acc-ink:#0e1519;--warn:#f0c670;--warnbg:#3a2f14}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:14px 16px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em}
+.asof{color:var(--mute);font-size:13px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tabs{display:flex;border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--bg);z-index:5;padding-top:env(safe-area-inset-top)}
+.tabs button{flex:1;padding:12px 4px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+main{max-width:720px;margin:0 auto;padding:0 16px 40px}
+.banner{margin:14px 0;padding:10px 12px;border-left:4px solid var(--rule);background:var(--panel);font-size:14px}
+.banner.weak{border-color:var(--dn)}.banner.strong{border-color:var(--up)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{padding:7px 13px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.lbl{color:var(--mute);font-size:13px}
+select,input{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:6px 8px}
+.pick{border-top:1px solid var(--rule);padding:16px 0}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.sym{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.stars{color:var(--acc);letter-spacing:2px;font-size:17px}
+.sub{color:var(--mute);font-size:13px;margin-bottom:10px}
+.ladder{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.ladder i{display:block}.l-dn{background:var(--dn)}.l-up{background:var(--up)}
+.prices{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:13px;color:var(--mute)}
+.prices div:nth-child(2){text-align:center}.prices div:nth-child(3){text-align:right}
+.prices b{display:block;font-size:17px;color:var(--ink);font-weight:650}
+.facts{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 4px;font-size:14px}
+.facts span{color:var(--mute)}.facts b{font-weight:600}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--acc);font-size:14px;padding:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.news{font-size:13px;margin:4px 0}.news .f{color:var(--warn);background:var(--warnbg);padding:0 5px;border-radius:4px;margin-right:4px}
+.empty{padding:28px 0;color:var(--mute)}
+.bar{height:8px;background:var(--rule);border-radius:4px;overflow:hidden;min-width:60px}.bar i{display:block;height:100%;background:var(--acc)}
+h2{font-size:16px;margin:24px 0 6px}
+.set{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:12px 0;font-size:14px}
+footer{color:var(--mute);font-size:12px;padding:20px 16px;max-width:720px;margin:0 auto}
+</style>
+</head>
+<body>
+<header><h1>Nifty 500 Screener</h1><span class="asof" id="asof"></span></header>
+<nav class="tabs" role="tablist" id="tabs"></nav>
+<main id="main"></main>
+<footer>A research aid, not investment advice. Probabilities are estimates from past price data and can be wrong. Prices are from the last close, so check the live price before acting and skip a trade if it opens far from the entry.</footer>
+<script>
+const LBL={rsi_mom:"RSI momentum",rsi_rev:"RSI oversold bounce",macd:"MACD",trend:"Moving-average trend",ma200_dist:"Above 200-day average",bb_rev:"Bollinger bounce",bb_break:"Bollinger breakout",breakout:"20-day breakout",vol_surge:"Volume surge",roc10:"10-day momentum",near_high:"Near 52-week high"};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+const pc=(x,d=0)=>(x*100).toFixed(d)+"%";
+let D=null,BT={},LV={stats:{},recent:[]},S={tab:"d1",side:"buy",up:{},min:1,cap:1000000,risk:1};
+try{const s=JSON.parse(localStorage.getItem("scr")||"{}");S.cap=s.cap||S.cap;S.risk=s.risk||S.risk;S.min=s.min||1}catch(e){}
+const save=()=>{try{localStorage.setItem("scr",JSON.stringify({cap:S.cap,risk:S.risk,min:S.min}))}catch(e){}};
+
+async function load(){
+  try{
+    D=await (await fetch("data/latest.json",{cache:"no-cache"})).json();
+    BT=await (await fetch("data/backtest.json",{cache:"no-cache"})).json().catch(()=>({}));
+    LV=await (await fetch("data/live.json",{cache:"no-cache"})).json().catch(()=>LV);
+  }catch(e){D=null}
+  if(D&&D.asof){S.cap=S.cap||D.settings.capital;for(const h in D.horizons)S.up[h]=S.up[h]||String(D.horizons[h].default)}
+  drawTabs();render();
+}
+function drawTabs(){
+  const t=[["d1","Day"],["w1","Week"],["m1","Month"],["rec","Track record"]];
+  $("#tabs").innerHTML=t.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-k="${k}">${n}</button>`).join("");
+  $("#tabs").onclick=e=>{const k=e.target.dataset.k;if(k){S.tab=k;if(k==="m1")S.side="buy";drawTabs();render();scrollTo(0,0)}};
+}
+function render(){
+  const m=$("#main");
+  if(!D||!D.asof){$("#asof").textContent="";m.innerHTML=`<div class="empty"><b>No results yet.</b><br>Open the Actions tab of your GitHub repository, choose “daily-screen” and press “Run workflow”. Results appear here after a few minutes.</div>`;return}
+  $("#asof").textContent="Data as of "+D.asof;
+  m.innerHTML=S.tab==="rec"?record():picks();
+  bind();
+}
+function picks(){
+  const h=D.horizons[S.tab],up=S.up[S.tab],side=S.tab==="m1"?"buy":S.side;
+  const list=((D.picks[S.tab]||{})[up]||{})[side]||[];
+  const shown=list.filter(p=>p.stars>=S.min);
+  const r=D.regime;
+  let o=`<div class="banner ${r.state}">${esc(r.note)}</div>`;
+  o+=`<div class="ctrl">`;
+  if(S.tab!=="m1")o+=`<div class="seg" id="side"><button aria-pressed="${side==="buy"}" data-v="buy">Buy</button><button aria-pressed="${side==="short"}" data-v="short">Short</button></div>`;
+  o+=`<div class="seg" id="ups">${h.upsides.map(u=>`<button aria-pressed="${String(u)===up}" data-v="${u}">+${u}%</button>`).join("")}</div>`;
+  o+=`<label class="lbl">Min stars <select id="min">${[1,2,3,4,5].map(n=>`<option ${n===S.min?"selected":""}>${n}</option>`).join("")}</select></label></div>`;
+  o+=`<div class="lbl">${h.label} horizon (${h.days} trading day${h.days>1?"s":""}) · target rise +${up}% or better${side==="short"?" · short ideas apply only to stocks with futures, same-day or futures trades":""}${S.tab==="m1"?" · fundamentals checked first":""}</div>`;
+  if(!shown.length)o+=`<div class="empty">${list.length?"No picks at this star level. Lower the minimum stars.":"No stock met the rules today. That is a valid result: the screener only shows setups with a risk-reward of 1:2 or better and a positive expected return after costs."}</div>`;
+  return o+shown.map(card).join("");
+}
+function card(p){
+  const buy=p.side===1,risk=Math.abs(p.entry-p.stop),pr=p.rr;
+  let qty=Math.floor(S.cap*S.risk/100/risk),capped=false;
+  if(qty*p.entry>S.cap){qty=Math.floor(S.cap/p.entry);capped=true}
+  const dn=100/(1+pr),upw=100-dn;
+  const lad=buy?`<i class="l-dn" style="width:${dn}%"></i><i class="l-up" style="width:${upw}%"></i>`:`<i class="l-up" style="width:${upw}%"></i><i class="l-dn" style="width:${dn}%"></i>`;
+  const cols=buy?[["Stop loss",p.stop],["Entry",p.entry],["Target",p.target]]:[["Target",p.target],["Entry",p.entry],["Stop loss",p.stop]];
+  const bt=p.bt||{};
+  return `<div class="pick"><div class="top"><span class="sym">${esc(p.sym)}</span><span class="stars" aria-label="${p.stars} of 5 stars">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span></div>
+  <div class="sub">${esc(p.name)}${p.sector?" · "+esc(p.sector):""}</div>
+  <div class="ladder" aria-hidden="true">${lad}</div>
+  <div class="prices">${cols.map(c=>`<div>${c[0]}<b>${c[1].toFixed(2)}</b></div>`).join("")}</div>
+  <div class="facts"><div><span>Risk : reward</span> <b>1 : ${pr.toFixed(1)}</b></div><div><span>Chance of reaching target</span> <b>${pc(p.p)}</b></div>
+  <div><span>Expected by</span> <b>~${esc(p.by)}</b> (${p.days} trading day${p.days>1?"s":""})</div></div>
+  <div class="facts"><div><span>Quantity</span> <b>${qty}</b></div><div><span>Capital</span> <b>${inr(qty*p.entry)}</b> (${pc(qty*p.entry/S.cap)})</div><div><span>Loss if stopped</span> <b>${inr(qty*risk)}</b></div></div>
+  ${capped?`<div class="lbl">Quantity is limited by your total capital.</div>`:""}
+  <details><summary>Why this pick</summary>
+  <table><tr><th>Indicator</th><th>Signal</th><th>Weight</th><th>Contribution</th></tr>
+  ${p.ind.filter(i=>i.w>0).map(i=>`<tr><td>${LBL[i.n]||i.n}</td><td>${i.s.toFixed(2)}</td><td>${pc(i.w,1)}</td><td class="${i.c>=0?"pos":"neg"}">${i.c>=0?"+":""}${i.c.toFixed(3)}</td></tr>`).join("")}</table>
+  <div class="lbl">Backtest of similar setups: ${bt.n_test||0} cases in the recent test period, ${pc(bt.p_test||0)} reached the target (${pc(bt.p_train||0)} in the earlier period). Average result per trade in the test period: ${(bt.R_test||0).toFixed(2)}R after costs.</div>
+  ${p.fund?`<div class="lbl" style="margin-top:8px">Fundamentals: ROE ${p.fund.roe!=null?pc(p.fund.roe):"n/a"} · debt/equity ${p.fund.de!=null?p.fund.de.toFixed(0)+"%":"n/a"} · earnings growth ${p.fund.eg!=null?pc(p.fund.eg):"n/a"} · revenue growth ${p.fund.rg!=null?pc(p.fund.rg):"n/a"} · P/E ${p.fund.pe!=null?p.fund.pe.toFixed(1):"n/a"}</div>`:""}
+  <div class="news">${(p.news||[]).length?(p.news||[]).map(n=>`<div>${n.flag?'<span class="f">check</span>':""}${esc(n.t)} <span class="lbl">${esc(n.d)}</span></div>`).join(""):'<span class="lbl">No recent headlines found.</span>'}</div>
+  </details></div>`;
+}
+function record(){
+  const st=LV.stats||{},keys=Object.keys(st);
+  let o=`<h2>Live results of past predictions</h2>`;
+  o+=keys.length?`<table><tr><th>Setup</th><th>Closed</th><th>Hit rate</th><th>Predicted</th><th>Avg R</th></tr>${keys.map(k=>{const[a,b]=k.split("_"),x=st[k];return `<tr><td>${D.horizons[a].label} ${b}</td><td>${x.n}</td><td>${pc(x.hit)}</td><td>${pc(x.pred)}</td><td class="${x.R>=0?"pos":"neg"}">${x.R.toFixed(2)}</td></tr>`}).join("")}</table><div class="lbl">Hit rate is the share of picks that reached their target before the stop. Avg R is the average result in units of the amount risked, after costs. Compare “Hit rate” with “Predicted”: if it is far lower, trust the picks less.</div>`:`<div class="empty">Predictions are saved every evening and scored as their holding period ends. Results will appear here after the first few days.</div>`;
+  const rc=(LV.recent||[]).slice(0,40);
+  if(rc.length)o+=`<h2>Recent predictions</h2><table><tr><th>Stock</th><th>Type</th><th>Status</th><th>R</th></tr>${rc.map(p=>`<tr><td>${esc(p.sym)} <span class="lbl">${esc(p.date)}</span></td><td>${D.horizons[p.hz].label} ${p.side===1?"buy":"short"}</td><td>${p.status}${p.tags?` <span class="lbl">${esc(p.tags.join(", "))}</span>`:""}</td><td class="${(p.R||0)>=0?"pos":"neg"}">${p.R!=null?p.R.toFixed(2):""}</td></tr>`).join("")}</table>`;
+  o+=`<h2>Backtest of each setup</h2><table><tr><th>Setup</th><th>Test hit rate</th><th>Earlier</th><th>All days</th><th>Avg R (test)</th></tr>${Object.keys(D.horizons).flatMap(h=>["buy","short"].map(s=>{const x=((BT[h]||{})[String(D.horizons[h].default)]||{})[s];return x?`<tr><td>${D.horizons[h].label} ${s}</td><td>${pc(x.hit_test,1)}</td><td>${pc(x.hit_train,1)}</td><td>${pc(x.base_hit_test,1)}</td><td class="${x.R_test>=0?"pos":"neg"}">${x.R_test.toFixed(2)}</td></tr>`:""})).join("")}</table><div class="lbl">Uses the screener’s top-scoring 30% of days at the default target, including costs. “All days” is the hit rate with no filtering. A real edge shows as a test hit rate clearly above “All days”.</div>`;
+  o+=`<h2>Indicator weights today</h2>`+Object.keys(D.weights).map(h=>`<div class="lbl" style="margin-top:8px">${D.horizons[h].label}</div><table>${Object.entries(D.weights[h]).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>`<tr><td>${LBL[k]||k}</td><td style="width:45%"><div class="bar"><i style="width:${Math.min(100,v*400)}%"></i></div></td><td>${pc(v,1)}</td></tr>`).join("")}</table>`).join("");
+  o+=`<h2>Settings</h2><div class="set"><label for="cap">Capital (₹)</label><input id="cap" type="number" inputmode="numeric" value="${S.cap}"><label for="risk">Max loss per trade (%)</label><input id="risk" type="number" step="0.1" inputmode="decimal" value="${S.risk}"></div><div class="lbl">Quantities on the pick screens use these. Trading cost, minimum risk-reward and holding periods are set in config/settings.json in your repository.</div>`;
+  return o;
+}
+function bind(){
+  const s=$("#side"),u=$("#ups"),m=$("#min"),c=$("#cap"),r=$("#risk");
+  if(s)s.onclick=e=>{if(e.target.dataset.v){S.side=e.target.dataset.v;render()}};
+  if(u)u.onclick=e=>{if(e.target.dataset.v){S.up[S.tab]=e.target.dataset.v;render()}};
+  if(m)m.onchange=()=>{S.min=+m.value;save();render()};
+  if(c)c.onchange=()=>{S.cap=Math.max(1000,+c.value||S.cap);save()};
+  if(r)r.onchange=()=>{S.risk=Math.min(5,Math.max(.1,+r.value||S.risk));save()};
+}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+load();
+</script>
+</body>
+</html>
